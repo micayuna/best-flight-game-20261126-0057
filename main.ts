@@ -12,7 +12,7 @@
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -38,4 +38,26 @@ writeFileSync(
     game_max_bytes: 50331648,
     game_path_max_bytes: 1000,
   }),
+);
+
+// Post-run check: confirm the entry is actually complete before reporting success.
+// A silent partial copy (empty dossier, or a screenshot that copied as 0 bytes)
+// must fail loudly here instead of reaching the judge as a broken entry.
+const dossierPath = join(out, 'dossier.json');
+const shotsDir = join(out, 'screenshots');
+const problems: string[] = [];
+if (!existsSync(dossierPath) || statSync(dossierPath).size === 0) problems.push('dossier.json');
+if (existsSync(shotsDir)) {
+  for (const f of readdirSync(shotsDir)) {
+    if (statSync(join(shotsDir, f)).size === 0) problems.push(`screenshots/${f}`);
+  }
+}
+if (problems.length > 0) {
+  console.error(`entry incomplete, missing or empty: ${problems.join(', ')}`);
+  process.exit(1);
+}
+const gameFiles = readdirSync(join(out, 'game'), { recursive: true }).length;
+console.log(
+  `entry ready: dossier.json (${statSync(dossierPath).size} bytes), ` +
+    `${readdirSync(shotsDir).length} screenshot(s), ${gameFiles} game file(s) in ${out}`,
 );
